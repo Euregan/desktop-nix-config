@@ -55,14 +55,6 @@ in
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.systemd-boot.memtest86.enable = true;
 
-  # cpu8/cpu9 (P-core 4) is causing segfaults across unrelated processes,
-  # consistent with Raptor Lake degradation. Keep the scheduler off it until
-  # RMA'd or the BIOS baseline power profile proves sufficient on its own.
-  # isolcpus (rather than hot-unplugging the core) keeps it visibly online so
-  # topology-sensitive software doesn't choke on a gap in the online-CPU set
-  # (Deadlock hung on startup when cpu8/cpu9 were fully offlined).
-  boot.kernelParams = [ "isolcpus=8,9" ];
-
   # No disk swap is configured; zram gives memory pressure somewhere to go
   # (e.g. a leaking browser tab) instead of the system going straight into
   # thrashing/freeze.
