@@ -23,6 +23,12 @@ let
   # --pipe --wait keeps this process blocking with forwarded stdio so GNOME
   # still sees a normal foreground launch.
   #
+  # Swap (zram) is allowed but capped: with MemorySwapMax=0, hitting MemoryMax
+  # didn't OOM-kill anything — the kernel kept evicting Firefox's own code
+  # pages (only reclaimable memory left) and re-reading them, freezing the
+  # whole browser until something freed memory. Letting cold tab memory go to
+  # zram keeps the hot working set resident instead.
+  #
   # `override` is re-implemented (recursing through wrapMemLimited) because
   # the programs.firefox module unconditionally calls `cfg.package.override`
   # to inject its prefs/policies files, which a plain symlinkJoin result
@@ -34,7 +40,7 @@ let
     postBuild = ''
       rm $out/bin/firefox
       makeWrapper ${pkgs.systemd}/bin/systemd-run $out/bin/firefox \
-        --add-flags "--user --pipe --wait -p MemoryMax=16G -p MemorySwapMax=0 --collect --" \
+        --add-flags "--user --pipe --wait -p MemoryMax=16G -p MemorySwapMax=8G --collect --" \
         --add-flags "${pkg}/bin/firefox"
     '';
   } // {
