@@ -9,6 +9,25 @@ let
   pkginstall = pkgs.callPackage ./pkgs/pkginstall.nix { };
   hey-cli = pkgs.callPackage ./pkgs/hey-cli.nix { };
 
+  # Discord 1.0.171 dropped the legacy module updater, so nixpkgs' staged modules
+  # are never found ("Cannot find module 'discord_desktop_core'"). Point Discord
+  # at the modules in the store instead. Remove once nixpkgs#596428 is merged and
+  # in the channel: https://github.com/NixOS/nixpkgs/issues/587050
+  discord =
+    let unstable = import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; };
+    in unstable.discord.override {
+      unwrappedDiscord = unstable.discord.unwrappedDiscord.overrideAttrs (old: {
+        nativeBuildInputs = old.nativeBuildInputs ++ [ unstable.jq ];
+        postInstall = (old.postInstall or "") + ''
+          for app in $out/opt/*/; do
+            jq --arg root "''${app}modules" '. + { disableUpdater: true, localModulesRoot: $root }' \
+              "$app/resources/build_info.json" > build_info.json
+            install -m444 build_info.json "$app/resources/build_info.json"
+          done
+        '';
+      });
+    };
+
   # Wraps the real firefox binary in a resource-limited cgroup so a runaway
   # tab/leak gets OOM-killed within its own cgroup instead of pressuring the
   # rest of the session. Wrapping the binary (not just the .desktop Exec)
@@ -200,7 +219,7 @@ in
       (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).protonplus
       (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).claude-code
       vscode-fhs
-      (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).discord
+      discord
       (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).signal-desktop
       pkginstall
       pnpm
