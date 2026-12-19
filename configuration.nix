@@ -188,6 +188,22 @@ in
   services.xserver.videoDrivers = [ "nvidia" ];
   hardware.nvidia.open = false;
 
+  # NVIDIA 620.85.02 (nixos-unstable's production driver), pinned via mkDriver
+  # because this channel stops at 595.71.05. 595's shader compiler segfaults
+  # (libnvidia-gpucomp.so + 0x3a29dd9, in vkCreateComputePipelines) on a
+  # compute shader in No Rest for the Wicked's Dec 2026 build, crashing the
+  # game to desktop within minutes under both DXVK and vkd3d-proton
+  # (2026-12-19). The game's own minimum is 621.40 on Windows, i.e. the 620
+  # branch. Drop this once the channel's stable driver reaches 620.
+  hardware.nvidia.package = config.boot.kernelPackages.nvidiaPackages.mkDriver {
+    version = "620.85.02";
+    sha256_64bit = "sha256-fk2KHmkMo9S5vVZQ0ZRQuGTvlw600Kizp038uEOV5TQ=";
+    sha256_aarch64 = "sha256-h30YwEDEoCJG7wpY3zQ9xgajWTrbn8NCvEnm/Tb4vfI=";
+    openSha256 = "sha256-pMAfJikevW482raBJdRBfqMwP9tJemA2znTVJRumPCo=";
+    settingsSha256 = "sha256-FNI2CPrH4Bwde4lHH4jiR8veuZLkz9mzJqnYfRRkMws=";
+    persistencedSha256 = "sha256-VpnStvOPKS7teaUY3enObBuDSaS4F1p71ZyXBV8T8as=";
+  };
+
   # Configure console keymap
   console.keyMap = "us-acentos";
 
