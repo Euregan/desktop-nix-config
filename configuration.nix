@@ -67,6 +67,18 @@ let
     override = newArgs: wrapMemLimited (pkg.override newArgs);
   };
   firefox-memlimited = wrapMemLimited pkgs.firefox;
+
+  # VS Code with the bundled Copilot Chat extension deleted. Its Claude Code
+  # session browser reads the first and last 64 KB of every Claude transcript
+  # for the open workspace (~950 for allgravy) several times at startup and
+  # holds it all, OOM-crashing the extension host in ~15 s and crash-looping
+  # (with multi-GB core dumps) — 2026-12-15/16. `chat.disableAIFeatures` in
+  # settings.json also keeps VS Code from offering to reinstall it.
+  vscode-nocopilot = pkgs.vscode.overrideAttrs (old: {
+    postInstall = (old.postInstall or "") + ''
+      rm -rf $out/lib/vscode/resources/app/extensions/copilot
+    '';
+  });
 in
 {
   imports =
@@ -84,6 +96,17 @@ in
   # (e.g. a leaking browser tab) instead of the system going straight into
   # thrashing/freeze.
   zramSwap.enable = true;
+
+  # Cap how much systemd-coredump writes per crash. With the defaults, every
+  # VS Code extension-host OOM crash (2026-12-15) made it stream a 12–17 GB
+  # core onto the root SSD (DRAM-less Kingston A400) until it hit its 5-minute
+  # timeout and was killed with nothing saved: ~120 GB of writes in a morning,
+  # stalling the whole desktop. Crashes are still logged and small cores still
+  # kept; huge ones are just cut off at 2G.
+  systemd.coredump.settings.Coredump = {
+    ProcessSizeMax = "2G";
+    ExternalSizeMax = "2G";
+  };
 
   # Nix's built-in nix.gc only supports age-based retention
   # (--delete-older-than); there's no count-based equivalent. To keep a
@@ -218,7 +241,7 @@ in
       vlc
       (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).protonplus
       (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).claude-code
-      vscode-fhs
+      vscode-nocopilot.fhs
       discord
       (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).signal-desktop
       pkginstall
