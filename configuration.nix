@@ -79,6 +79,72 @@ let
       rm -rf $out/lib/vscode/resources/app/extensions/copilot
     '';
   });
+
+  # OpenCode, from nixos-unstable (the 26.05 channel only has 1.15.x). Claude
+  # runs in it through its Claude Agent provider, i.e. the local `claude` and
+  # its login: ~/.claude is the work account, and a project's shell.nix sets
+  # CLAUDE_CONFIG_DIR=~/.personal-claude-code for the personal one.
+  #
+  # Neither that variable nor OpenCode's own OPENCODE_CONFIG/OPENCODE_CONFIG_CONTENT
+  # (a shell.nix's way to pick a model, say) reach OpenCode by themselves:
+  # `opencode` normally talks to one shared background server, a detached process
+  # that keeps the environment of whichever shell started it. So when any of them
+  # is set, this wrapper gives the command a private server (--standalone, which
+  # inherits this shell's environment). CLAUDE_CONFIG_DIR is also handed to the
+  # provider by merging it into OPENCODE_CONFIG_CONTENT, which outranks
+  # ~/.config/opencode/opencode.jsonc. That file pins ~/.claude, so the shared
+  # server stays on the work account even when a personal shell is the one that
+  # starts it.
+  #
+  # Only some subcommands accept --standalone. Of those that don't, serve and acp
+  # run a server of their own (so they just get the environment), and the rest
+  # never run a model; they go to the shared server, and may start it, so they
+  # run without this shell's settings. A new subcommand that rejects the flag
+  # fails with "Unrecognized flag: --standalone" until it is added to the list.
+  opencode =
+    let
+      unwrapped = (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).opencode;
+      wrapper = pkgs.writeShellScript "opencode" ''
+        set -eu
+        real=${unwrapped}/bin/opencode
+        [ -n "''${CLAUDE_CONFIG_DIR-}''${OPENCODE_CONFIG-}''${OPENCODE_CONFIG_CONTENT-}" ] || exec "$real" "$@"
+        shared() {
+          exec ${pkgs.coreutils}/bin/env -u CLAUDE_CONFIG_DIR -u OPENCODE_CONFIG -u OPENCODE_CONFIG_CONTENT "$real" "$@"
+        }
+        for arg in "$@"; do
+          case $arg in --server|--server=*) shared "$@" ;; esac
+        done
+
+        standalone=--standalone
+        value=
+        for arg in "$@"; do
+          if [ -n "$value" ]; then value=; continue; fi
+          case $arg in
+            --log-level|--completions|--session|-s|--prompt|-p) value=1 ;;
+            -*) ;;
+            serve|acp) standalone=; break ;;
+            mcp|plugin|service|pair|debug|upgrade|update|uninstall) shared "$@" ;;
+            *) break ;;
+          esac
+        done
+
+        if [ -n "''${CLAUDE_CONFIG_DIR-}" ]; then
+          content=''${OPENCODE_CONFIG_CONTENT-}
+          [ -n "$content" ] || content='{}'
+          OPENCODE_CONFIG_CONTENT=$(printf '%s' "$content" | ${pkgs.jq}/bin/jq -c --arg dir "$CLAUDE_CONFIG_DIR" \
+            '.providers["claude-agent"].settings.configDir = $dir')
+          export OPENCODE_CONFIG_CONTENT
+        fi
+        exec "$real" $standalone "$@"
+      '';
+    in pkgs.symlinkJoin {
+      name = "opencode-${unwrapped.version}";
+      paths = [ unwrapped ];
+      postBuild = ''
+        rm $out/bin/opencode
+        ln -s ${wrapper} $out/bin/opencode
+      '';
+    };
 in
 {
   imports =
@@ -257,6 +323,7 @@ in
       vlc
       (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).protonplus
       (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).claude-code
+      opencode
       vscode-nocopilot.fhs
       discord
       (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).signal-desktop
