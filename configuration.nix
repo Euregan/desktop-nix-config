@@ -322,7 +322,8 @@ in
       dotnet-sdk_8
       vlc
       (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).protonplus
-      (import (fetchTarball "channel:nixos-unstable") { config = config.nixpkgs.config; }).claude-code
+      # From master until nixos-unstable has 2.1.354+, the first release that knows Opus 5.6.
+      (import (fetchTarball "https://github.com/NixOS/nixpkgs/archive/master.tar.gz") { config = config.nixpkgs.config; }).claude-code
       opencode
       vscode-nocopilot.fhs
       discord
