@@ -34,6 +34,12 @@
       fsType = "ntfs";
     };
 
+  fileSystems."/models" =
+    { device = "/dev/disk/by-uuid/7035f06e-7153-40f8-a4ac-feb86ec03203";
+      fsType = "ext4";
+      options = [ "nofail" ];
+    };
+
   swapDevices = [ ];
 
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
